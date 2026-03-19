@@ -1,97 +1,69 @@
-import React, { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { MapContainer, TileLayer, Marker, useMapEvents, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-
-// Fix Leaflet marker icon issue in React
-import markerIcon from "leaflet/dist/images/marker-icon.png";
+import markerIcon   from "leaflet/dist/images/marker-icon.png";
 import markerShadow from "leaflet/dist/images/marker-shadow.png";
 
-let DefaultIcon = L.icon({
-  iconUrl: markerIcon,
-  shadowUrl: markerShadow,
-  iconSize: [25, 41],
+L.Marker.prototype.options.icon = L.icon({
+  iconUrl:    markerIcon,
+  shadowUrl:  markerShadow,
+  iconSize:   [25, 41],
   iconAnchor: [12, 41],
 });
-L.Marker.prototype.options.icon = DefaultIcon;
 
-const defaultCenter = [11.0168, 76.9558]; // Coimbatore
+const DEFAULT_CENTER = [11.0168, 76.9558]; // Coimbatore
 
-// Component to handle map clicks and marker updates
 function MapEvents({ onMapClick, markerPos }) {
   const map = useMap();
-  
-  useMapEvents({
-    click(e) {
-      onMapClick(e.latlng.lat, e.latlng.lng);
-    },
-  });
-
-  useEffect(() => {
-    if (markerPos) {
-      map.panTo(markerPos);
-    }
-  }, [markerPos, map]);
-
+  useMapEvents({ click(e) { onMapClick(e.latlng.lat, e.latlng.lng); } });
+  useEffect(() => { if (markerPos) map.panTo(markerPos); }, [markerPos, map]);
   return null;
 }
 
-const LocationPicker = ({ onLocationSelect }) => {
-  const [marker, setMarker] = useState(null);
-  const [address, setAddress] = useState("");
+export default function LocationPicker({ onLocationSelect }) {
+  const [marker,     setMarker]     = useState(null);
+  const [address,    setAddress]    = useState("");
   const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsError,   setGpsError]   = useState("");
 
-  const getAddress = useCallback(async (lat, lng) => {
+  const reverseGeocode = useCallback(async (lat, lng) => {
     try {
-      const response = await fetch(
+      const res  = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`,
-        {
-           headers: {
-             'Accept-Language': 'en',
-             'User-Agent': 'RoadDamageDetectionApp/1.0'
-           }
-        }
+        { headers: { "Accept-Language": "en", "User-Agent": "IRDDP-RoadDamage/1.0" } }
       );
-      const data = await response.json();
-      if (data && data.display_name) {
-        const formattedAddress = data.display_name;
-        setAddress(formattedAddress);
-        onLocationSelect({
-          latitude: lat,
-          longitude: lng,
-          address: formattedAddress
-        });
+      const data = await res.json();
+      if (data?.display_name) {
+        setAddress(data.display_name);
+        onLocationSelect({ latitude: lat, longitude: lng, address: data.display_name });
       }
-    } catch (error) {
-      console.error("Geocoding failed:", error);
+    } catch (e) {
+      console.error("Reverse geocode failed:", e);
+      // Still pass coords even if address lookup fails
+      onLocationSelect({ latitude: lat, longitude: lng, address: `${lat.toFixed(5)}, ${lng.toFixed(5)}` });
     }
   }, [onLocationSelect]);
 
-  const handleLocationUpdate = useCallback((lat, lng) => {
+  const updateLocation = useCallback((lat, lng) => {
     setMarker([lat, lng]);
-    getAddress(lat, lng);
-  }, [getAddress]);
+    reverseGeocode(lat, lng);
+  }, [reverseGeocode]);
 
-  const onMapClick = useCallback((lat, lng) => {
-    handleLocationUpdate(lat, lng);
-  }, [handleLocationUpdate]);
-
-  const useCurrentLocation = () => {
+  const handleGPS = () => {
     if (!navigator.geolocation) {
-      alert("Geolocation is not supported by your browser");
+      setGpsError("Geolocation not supported by your browser.");
       return;
     }
-
     setGpsLoading(true);
+    setGpsError("");
     navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const { latitude, longitude } = position.coords;
-        handleLocationUpdate(latitude, longitude);
+      ({ coords }) => {
+        updateLocation(coords.latitude, coords.longitude);
         setGpsLoading(false);
       },
-      (error) => {
-        console.error("Error detecting location:", error);
-        alert("Unable to detect your location. Please check permissions or select manually on the map.");
+      () => {
+        setGpsError("Could not detect location. Please tap the map to pin manually.");
         setGpsLoading(false);
       },
       { enableHighAccuracy: true, timeout: 10000 }
@@ -99,95 +71,155 @@ const LocationPicker = ({ onLocationSelect }) => {
   };
 
   return (
-    <div className="location-picker-wrapper">
-      <div className="picker-controls">
-        <button 
-          className="btn-gps" 
-          onClick={(e) => { e.preventDefault(); useCurrentLocation(); }}
-          disabled={gpsLoading}
-        >
-          {gpsLoading ? "⌛ Detecting..." : "📍 Use My Current Location"}
-        </button>
+    <div className="lp-wrapper">
+
+      {/* GPS Button */}
+      <button
+        className="lp-gps-btn"
+        onClick={(e) => { e.preventDefault(); handleGPS(); }}
+        disabled={gpsLoading}
+      >
+        {gpsLoading
+          ? <><span className="lp-spinner"></span> Detecting location…</>
+          : <><span>📍</span> Use My Current Location</>}
+      </button>
+
+      {gpsError && (
+        <div className="lp-gps-error">⚠ {gpsError}</div>
+      )}
+
+      <div className="lp-hint">
+        Or tap anywhere on the map to drop a pin
       </div>
 
-      <div style={{ height: "350px", width: "100%", borderRadius: "12px", overflow: "hidden", border: "1px solid rgba(0,0,0,0.1)" }}>
-        <MapContainer 
-          center={marker || defaultCenter} 
-          zoom={15} 
+      {/* Map */}
+      <div className="lp-map-container">
+        <MapContainer
+          center={marker || DEFAULT_CENTER}
+          zoom={15}
           style={{ height: "100%", width: "100%" }}
         >
           <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
           {marker && <Marker position={marker} />}
-          <MapEvents onMapClick={onMapClick} markerPos={marker} />
+          <MapEvents onMapClick={updateLocation} markerPos={marker} />
         </MapContainer>
       </div>
-      
+
+      {/* Selected address */}
       {address && (
-        <div className="selected-address-box">
-          <div className="address-label">📍 Selected Location</div>
-          <div className="address-text">{address}</div>
-          <div className="coords-text">
-            Lat: {marker?.[0].toFixed(6)} | Lng: {marker?.[1].toFixed(6)}
+        <div className="lp-address-box">
+          <div className="lp-address-label">📍 Selected Location</div>
+          <div className="lp-address-text">{address}</div>
+          <div className="lp-coords">
+            {marker?.[0].toFixed(6)}, {marker?.[1].toFixed(6)}
           </div>
         </div>
       )}
 
       <style>{`
-        .location-picker-wrapper {
-          margin-top: 1rem;
+        .lp-wrapper {
           width: 100%;
+          font-family: 'Noto Sans', sans-serif;
         }
-        .picker-controls {
-          margin-bottom: 0.75rem;
-        }
-        .btn-gps {
-          background: #003366;
-          color: white;
-          border: none;
-          padding: 0.6rem 1.2rem;
-          border-radius: 6px;
-          cursor: pointer;
-          font-weight: 600;
-          font-size: 0.85rem;
-          transition: background 0.2s;
+
+        /* GPS Button */
+        .lp-gps-btn {
           display: flex;
           align-items: center;
           gap: 0.5rem;
-        }
-        .btn-gps:hover { background: #002244; }
-        .btn-gps:disabled { background: #ccc; cursor: not-allowed; }
-        
-        .selected-address-box {
-          margin-top: 1rem;
-          padding: 1rem;
-          background: rgba(0, 51, 102, 0.05);
-          border-radius: 8px;
-          border-left: 4px solid #003366;
-        }
-        .address-label {
+          padding: 0.65rem 1.1rem;
+          background: var(--gov-blue, #003366);
+          color: #fff;
+          border: none;
+          border-radius: var(--radius, 8px);
+          font-size: 0.88rem;
           font-weight: 700;
-          font-size: 0.8rem;
-          color: #003366;
-          text-transform: uppercase;
-          margin-bottom: 0.25rem;
+          cursor: pointer;
+          font-family: 'Noto Sans', sans-serif;
+          transition: background 0.2s;
+          margin-bottom: 0.6rem;
         }
-        .address-text {
-          font-size: 0.95rem;
-          color: #333;
-          line-height: 1.4;
+        .lp-gps-btn:hover:not(:disabled) {
+          background: var(--gov-blue-dark, #002244);
         }
-        .coords-text {
-          font-size: 0.75rem;
+        .lp-gps-btn:disabled {
+          background: #9aabb8;
+          cursor: not-allowed;
+        }
+        .lp-spinner {
+          width: 14px; height: 14px;
+          border: 2px solid rgba(255,255,255,0.35);
+          border-top-color: #fff;
+          border-radius: 50%;
+          animation: lpSpin 0.7s linear infinite;
+          display: inline-block;
+        }
+        @keyframes lpSpin { to { transform: rotate(360deg); } }
+
+        .lp-gps-error {
+          font-size: 0.82rem;
+          color: #c0392b;
+          background: #fff4f4;
+          border: 1px solid #f5c6cb;
+          border-left: 3px solid #c0392b;
+          border-radius: var(--radius, 8px);
+          padding: 0.5rem 0.75rem;
+          margin-bottom: 0.6rem;
+        }
+
+        .lp-hint {
+          font-size: 0.78rem;
           color: #777;
-          margin-top: 0.5rem;
+          margin-bottom: 0.6rem;
+        }
+
+        /* Map */
+        .lp-map-container {
+          height: 320px;
+          width: 100%;
+          border-radius: var(--radius, 8px);
+          overflow: hidden;
+          border: 1.5px solid var(--border, #DDE1E7);
+          box-shadow: var(--shadow-sm, 0 1px 3px rgba(0,0,0,0.06));
+        }
+
+        /* Address box */
+        .lp-address-box {
+          margin-top: 0.85rem;
+          padding: 0.85rem 1rem;
+          background: #f0f4ff;
+          border: 1px solid #c7d7f5;
+          border-left: 4px solid var(--gov-blue, #003366);
+          border-radius: var(--radius, 8px);
+        }
+        .lp-address-label {
+          font-size: 0.72rem;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 0.06em;
+          color: var(--saffron, #FF6600);
+          margin-bottom: 0.3rem;
+        }
+        .lp-address-text {
+          font-size: 0.88rem;
+          color: var(--text-dark, #1A1A2E);
+          line-height: 1.4;
+          font-weight: 500;
+        }
+        .lp-coords {
+          font-size: 0.72rem;
+          color: #777;
           font-family: monospace;
+          margin-top: 0.35rem;
+        }
+
+        @media (max-width: 480px) {
+          .lp-map-container { height: 250px; }
         }
       `}</style>
     </div>
   );
-};
-
-export default LocationPicker;
+}
