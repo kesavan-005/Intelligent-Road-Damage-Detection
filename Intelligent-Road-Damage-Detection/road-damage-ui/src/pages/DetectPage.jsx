@@ -209,7 +209,7 @@ export default function DetectPage() {
     if (!form.latitude)            errors.location     = "Please select your location on the map.";
     if (!form.citizen_email)       errors.citizen_email = "Email is required for OTP verification.";
     else if (!isValidEmail(form.citizen_email)) errors.citizen_email = "Please enter a valid email address.";
-    if (!otpVerified)              errors.otp          = "Please verify your email via OTP before submitting.";
+    // if (!otpVerified)              errors.otp          = "Please verify your email via OTP before submitting.";
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -220,7 +220,7 @@ export default function DetectPage() {
     if (files.length === 0)   issues.push("Add at least one road image");
     if (!form.latitude)       issues.push("Select location on the map");
     if (!form.citizen_name.trim()) issues.push("Enter your full name");
-    if (!otpVerified)         issues.push("Verify your email via OTP");
+    // if (!otpVerified)         issues.push("Verify your email via OTP");
     return issues;
   };
 
@@ -717,6 +717,7 @@ export default function DetectPage() {
               {batchSummary.has_detection ? (
                 <div className="bsc-stats" style={{background: pCfg.bg}}>
                   <div className="bsc-stat"><div className="bsc-stat-label">Total Potholes</div><div className="bsc-stat-val">{batchSummary.total_potholes}</div></div>
+                  <div className="bsc-stat"><div className="bsc-stat-label">Cracks Detected</div><div className="bsc-stat-val" style={{color:"#b45309"}}>{batchSummary.total_cracks ?? 0}</div></div>
                   <div className="bsc-stat"><div className="bsc-stat-label">Worst Severity</div><div className="bsc-stat-val">{batchSummary.worst_severity}</div></div>
                   <div className="bsc-stat"><div className="bsc-stat-label">Max Confidence</div><div className="bsc-stat-val">{(parseFloat(batchSummary.max_confidence)*100).toFixed(1)}%</div></div>
                   <div className="bsc-stat"><div className="bsc-stat-label">Action Needed</div><div className="bsc-stat-val" style={{color:pCfg.color,fontSize:"0.82rem"}}>{batchSummary.recommended_action}</div></div>
@@ -759,6 +760,9 @@ export default function DetectPage() {
                       </div>
                       <div className="report-stats-grid">
                         <div className="report-stat"><div className="rs-label">Potholes</div><div className="rs-value">{ir.detected_potholes}</div></div>
+                        {ir.detected_cracks > 0 && (
+                        <div className="report-stat"><div className="rs-label">Cracks</div><div className="rs-value" style={{color:"#b45309"}}>{ir.detected_cracks}</div></div>
+                        )}
                         <div className="report-stat"><div className="rs-label">Severity</div><div className="rs-value">{ir.highest_severity}</div></div>
                         <div className="report-stat"><div className="rs-label">Confidence</div><div className="rs-value">{(parseFloat(ir.confidence_level)*100).toFixed(1)}%</div></div>
                       </div>
