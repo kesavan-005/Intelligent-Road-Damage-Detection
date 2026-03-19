@@ -487,3 +487,176 @@ body[data-sr="true"] a:focus, body[data-sr="true"] button:focus { box-shadow: 0 
   .gov-navbar,.accessibility-bar,.gov-footer,.frc-actions,.breadcrumb { display:none; }
   .gov-header { border-bottom:3px solid #000; }
 }
+
+/* ═══════════════════════════════════════════════════
+   MOBILE RESPONSIVE FIXES — Phase 2
+   ═══════════════════════════════════════════════════ */
+
+/* ── Detect Page Mobile ── */
+@media (max-width: 768px) {
+
+  /* Page padding */
+  .page-wrapper { padding: 1rem; }
+  .page-title { font-size: 1.4rem; }
+
+  /* Step indicator */
+  .step-indicator { padding: 1rem 0.5rem 0.5rem; gap: 0; }
+  .step-circle { width: 30px; height: 30px; font-size: 0.78rem; }
+  .step-label { font-size: 0.65rem; }
+
+  /* Form card */
+  .form-card-header { padding: 0.75rem 1rem; font-size: 0.85rem; }
+  .form-grid { padding: 1rem; gap: 0.75rem; }
+
+  /* Input touch targets — min 48px height */
+  .form-group input,
+  .form-group select,
+  .form-group textarea {
+    min-height: 48px;
+    font-size: 1rem;        /* prevents iOS zoom on focus */
+    padding: 0.75rem 0.9rem;
+  }
+
+  /* Upload zone */
+  .upload-zone { padding: 1.75rem 1rem; min-height: 140px; }
+  .upload-icon { font-size: 2rem; }
+  .upload-title { font-size: 0.88rem; }
+
+  /* Tabs */
+  .input-tab { padding: 0.65rem 0.5rem; font-size: 0.82rem; }
+
+  /* Camera */
+  .camera-video { max-height: 220px; }
+  .btn-capture, .btn-stop-camera { min-height: 48px; font-size: 0.88rem; }
+
+  /* Image thumbs */
+  .img-thumb { width: 64px; }
+  .img-thumb img { width: 64px; height: 50px; }
+
+  /* Submit button */
+  .btn-submit { min-height: 52px; font-size: 1rem; }
+  .btn-confirm-submit { min-height: 52px; font-size: 0.95rem; }
+  .btn-reset-small { min-height: 44px; }
+  .btn-back { min-height: 44px; }
+
+  /* GPS bar */
+  .gps-status-bar { font-size: 0.78rem; margin: 0.5rem; padding: 0.5rem 0.75rem; }
+
+  /* Results panel */
+  .batch-summary-card .bsc-stats { grid-template-columns: 1fr 1fr; }
+  .bsc-header { flex-direction: column; align-items: flex-start; gap: 0.5rem; padding: 1rem; }
+  .bsc-priority-badge { font-size: 0.8rem; padding: 0.4rem 1rem; }
+
+  /* Result card images */
+  .result-images { grid-template-columns: 1fr; gap: 0.75rem; padding: 0.75rem; }
+  .result-image-box img { height: 200px; }
+
+  /* Report stats */
+  .report-stats-grid { grid-template-columns: 1fr 1fr; }
+  .report-priority-banner { font-size: 0.82rem; padding: 0.6rem 1rem; flex-wrap: wrap; gap: 0.35rem; }
+
+  /* Step 3 success banner */
+  .success-banner { padding: 1.5rem 1rem; }
+  .sb-report-id { font-size: 1.1rem; letter-spacing: 1px; padding: 0.4rem 0.75rem; }
+  .sb-title { font-size: 1.1rem; }
+  .sb-actions { flex-direction: column !important; }
+  .sb-actions .btn-submit { width: 100% !important; padding: 0.85rem 1rem !important; }
+
+  /* Submission progress */
+  .submission-progress-card { padding: 1.25rem; }
+
+  /* Admin pages on mobile */
+  .adm-topbar-title { font-size: 0.88rem; }
+  .adm-welcome { display: none; }
+  .adm-stats-grid { grid-template-columns: 1fr 1fr !important; }
+  .adm-table th, .adm-table td { padding: 0.6rem 0.5rem; font-size: 0.78rem; }
+  .adm-report-id { font-size: 0.72rem; }
+
+  /* Citizen tracking */
+  .ct-status-label { font-size: 1.4rem; }
+  .ct-summary-row { gap: 0.5rem; }
+
+  /* Report page */
+  .frc-body { padding: 1rem; }
+  .frc-header { flex-direction: column; gap: 0.5rem; padding: 1rem; }
+  .frc-priority-badge { font-size: 0.78rem; padding: 0.35rem 0.75rem; }
+  .frc-info-grid { grid-template-columns: 1fr 1fr; }
+  .stl-label { font-size: 0.62rem; }
+}
+
+/* ── Small phones (< 480px) ── */
+@media (max-width: 480px) {
+
+  /* Header */
+  .ministry-name { font-size: 0.82rem; }
+  .gov-of-india { font-size: 0.7rem; }
+  .helpline-box { display: none; }
+  .header-flags { display: none; }
+
+  /* Hero */
+  .hero-title { font-size: 1.4rem; }
+  .hero-subtitle { font-size: 0.88rem; }
+  .btn-primary-hero, .btn-secondary-hero { padding: 0.75rem 1.25rem; font-size: 0.88rem; width: 100%; text-align: center; }
+  .hero-buttons { flex-direction: column; align-items: center; }
+
+  /* Stats bar */
+  .stat-value { font-size: 1.5rem; }
+  .stat-item { padding: 1.25rem 1rem; }
+
+  /* Step indicator — hide labels on very small screens */
+  .step-label { display: none; }
+  .step-circle { width: 28px; height: 28px; font-size: 0.75rem; }
+
+  /* Form */
+  .form-grid { padding: 0.75rem; }
+  .form-card-header { padding: 0.65rem 0.75rem; }
+
+  /* OTP row */
+  .email-input-row { flex-wrap: wrap !important; }
+  .otp-entry-row { flex-direction: column !important; gap: 0.5rem !important; }
+  .otp-entry-row input { text-align: center; }
+
+  /* Image thumbs */
+  .img-thumb { width: 56px; }
+  .img-thumb img { width: 56px; height: 44px; }
+
+  /* Map */
+  .lp-map-container { height: 240px; }
+
+  /* Batch summary */
+  .bsc-stats { grid-template-columns: 1fr 1fr !important; }
+
+  /* Admin */
+  .adm-stats-grid { grid-template-columns: 1fr 1fr !important; }
+  .adm-section-header { padding: 0.85rem; }
+  .adm-body { padding: 0.75rem; }
+
+  /* Footer */
+  .footer-top { padding: 1.5rem 1rem; }
+  .footer-heading { font-size: 0.75rem; }
+
+  /* Search input row on report page */
+  .search-input-row { flex-direction: column; }
+  .search-input { text-align: left; letter-spacing: 0; }
+  .btn-search { min-height: 48px; }
+}
+
+/* ── iOS Safari fix — prevent zoom on input focus ── */
+@media screen and (-webkit-min-device-pixel-ratio: 0) {
+  select,
+  textarea,
+  input[type="text"],
+  input[type="email"],
+  input[type="tel"],
+  input[type="password"],
+  input[type="number"] {
+    font-size: 16px !important;
+  }
+}
+
+/* ── Touch target minimum for all buttons ── */
+@media (max-width: 768px) {
+  button, a.btn-primary-hero, a.btn-secondary-hero {
+    min-height: 44px;
+  }
+}

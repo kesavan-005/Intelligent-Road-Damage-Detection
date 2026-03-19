@@ -6,11 +6,11 @@ import LocationPicker from "../components/LocationPicker";
 const API_BASE = "http://localhost:8000";
 
 const PRIORITY_CONFIG = {
-  LOW:      { color: "#27ae60", bg: "#eafaf1", border: "#a9dfbf", icon: "👁️" },
-  MEDIUM:   { color: "#f39c12", bg: "#fefae6", border: "#f9e79f", icon: "🔧" },
-  HIGH:     { color: "#e67e22", bg: "#fef5ec", border: "#fad7a0", icon: "⚠️" },
-  CRITICAL: { color: "#c0392b", bg: "#fdecea", border: "#f1948a", icon: "🚨" },
-  CLEAR:    { color: "#27ae60", bg: "#eafaf1", border: "#a9dfbf", icon: "✅" },
+  LOW:      { color: "#1a6e35", bg: "#f0fff4", border: "#b7dfbf", icon: "👁️" },
+  MEDIUM:   { color: "#8a6200", bg: "#fffbec", border: "#ffe082", icon: "🔧" },
+  HIGH:     { color: "#c0641a", bg: "#fff4ec", border: "#ffd5b0", icon: "⚠️" },
+  CRITICAL: { color: "#c0392b", bg: "#fff0f0", border: "#f5c6cb", icon: "🚨" },
+  CLEAR:    { color: "#1a3a6e", bg: "#f0f4ff", border: "#b0c4f5", icon: "✅" },
 };
 
 const SUBMIT_STEPS = [
@@ -19,15 +19,13 @@ const SUBMIT_STEPS = [
   { key: "pdf",   label: "Generating PDF report..."       },
 ];
 
-// ── Email format validator ───────────────────────────────────────────
 const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
-// ── Step Indicator ───────────────────────────────────────────────────
 function StepIndicator({ currentStep }) {
   const steps = [
-    { num: 1, label: "Upload & Info"   },
-    { num: 2, label: "Review Results"  },
-    { num: 3, label: "Done"            },
+    { num: 1, label: "Upload & Info"  },
+    { num: 2, label: "Review Results" },
+    { num: 3, label: "Done"           },
   ];
   return (
     <div className="step-indicator">
@@ -47,50 +45,43 @@ function StepIndicator({ currentStep }) {
 }
 
 export default function DetectPage() {
-  // ── Step: 1 | 2 | 3 ─────────────────────────────────────────────
   const [step, setStep] = useState(1);
 
-  // ── Input state ──────────────────────────────────────────────────
   const [tab, setTab]         = useState("upload");
   const [files, setFiles]     = useState([]);
   const [previews, setPreviews] = useState([]);
 
-  // Camera
   const videoRef  = useRef(null);
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError,  setCameraError]  = useState("");
 
-  // GPS
   const [gpsStatus,  setGpsStatus]  = useState("idle");
   const [gpsAddress, setGpsAddress] = useState("");
 
-  // Form
   const [form, setForm] = useState({
-    citizen_name: "", citizen_email: "", citizen_phone: "", location: "",
-    latitude: null, longitude: null, address: ""
+    citizen_name: "", citizen_email: "", citizen_phone: "",
+    location: "", latitude: null, longitude: null, address: ""
   });
   const [emailError,  setEmailError]  = useState("");
   const [formErrors,  setFormErrors]  = useState({});
 
-  // ── Analysis state ───────────────────────────────────────────────
   const [analyzing,    setAnalyzing]    = useState(false);
   const [analyzeError, setAnalyzeError] = useState("");
   const [analysisData, setAnalysisData] = useState(null);
 
-  // ── Submission state ─────────────────────────────────────────────
-  const [submitting,    setSubmitting]    = useState(false);
-  const [submitError,   setSubmitError]   = useState("");
-  const [stepsDone,     setStepsDone]     = useState([]);
-  const [submitResult,  setSubmitResult]  = useState(null);
+  const [submitting,   setSubmitting]   = useState(false);
+  const [submitError,  setSubmitError]  = useState("");
+  const [stepsDone,    setStepsDone]    = useState([]);
+  const [submitResult, setSubmitResult] = useState(null);
 
-  // OTP state
-  const [otp, setOtp] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
+  const [otp,         setOtp]         = useState("");
+  const [otpSent,     setOtpSent]     = useState(false);
   const [otpVerified, setOtpVerified] = useState(false);
-  const [otpLoading, setOtpLoading] = useState(false);
-  const [otpError, setOtpError] = useState("");
+  const [otpLoading,  setOtpLoading]  = useState(false);
+  const [otpError,    setOtpError]    = useState("");
+  const [otpSuccess,  setOtpSuccess]  = useState("");
 
   const fileInputRef = useRef();
   const addMoreRef   = useRef();
@@ -102,7 +93,7 @@ export default function DetectPage() {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const { latitude, longitude, accuracy } = pos.coords;
-        const locStr = `${latitude.toFixed(5)}° N, ${longitude.toFixed(5)}° E (GPS ±${Math.round(accuracy)}m)`;
+        const locStr = `${latitude.toFixed(5)}° N, ${longitude.toFixed(5)}° E (±${Math.round(accuracy)}m)`;
         setGpsAddress(locStr);
         setGpsStatus("granted");
         setForm(f => ({ ...f, location: locStr }));
@@ -167,84 +158,80 @@ export default function DetectPage() {
     setPreviews(p => p.filter((_, i) => i !== idx));
   };
 
-  // ── OTP Handlers ─────────────────────────────────────────────────
+  // ── OTP ──────────────────────────────────────────────────────────
   const handleSendOtp = async () => {
     if (!isValidEmail(form.citizen_email)) {
-      setEmailError("Please enter a valid email to receive OTP.");
+      setEmailError("Please enter a valid email address first.");
       return;
     }
-    setOtpLoading(true); setOtpError("");
+    setOtpLoading(true); setOtpError(""); setOtpSuccess("");
     try {
       await axios.post(`${API_BASE}/send-otp`, { email: form.citizen_email });
       setOtpSent(true);
+      setOtpSuccess(`OTP sent to ${form.citizen_email}. Check your inbox.`);
     } catch (err) {
       setOtpError(err.response?.data?.detail || "Failed to send OTP. Try again.");
     } finally { setOtpLoading(false); }
   };
 
   const handleVerifyOtp = async () => {
-    if (otp.length !== 6) {
-      setOtpError("Please enter the 6-digit code.");
-      return;
-    }
+    if (otp.length !== 6) { setOtpError("Please enter the 6-digit code."); return; }
     setOtpLoading(true); setOtpError("");
     try {
       await axios.post(`${API_BASE}/verify-otp`, { email: form.citizen_email, otp });
       setOtpVerified(true);
+      setOtpSuccess("Email verified successfully!");
     } catch (err) {
-      setOtpError(err.response?.data?.detail || "Invalid code. Please check and try again.");
+      setOtpError(err.response?.data?.detail || "Invalid code. Please try again.");
     } finally { setOtpLoading(false); }
   };
 
   const getCaptchaToken = async () => {
     return new Promise((resolve) => {
-      const siteKey = "6Le-g4ssAAAAAESvbgGLOgYqXV3FdXp_FQL3xAk9";
-      if (typeof window.grecaptcha === 'undefined') {
-        console.warn("reCAPTCHA not loaded");
-        resolve("dev-token");
-        return;
-      }
+      if (typeof window.grecaptcha === "undefined") { resolve("dev-token"); return; }
       window.grecaptcha.ready(() => {
-        window.grecaptcha.execute(siteKey, { action: 'submit' }).then(token => resolve(token));
+        window.grecaptcha.execute("6Le-g4ssAAAAAESvbgGLOgYqXV3FdXp_FQL3xAk9", { action: "submit" }).then(resolve);
       });
     });
   };
 
-  // ── Email validation on blur ─────────────────────────────────────
   const handleEmailBlur = () => {
     if (form.citizen_email && !isValidEmail(form.citizen_email)) {
       setEmailError("Please enter a valid email address (e.g. name@gmail.com)");
-    } else {
-      setEmailError("");
-    }
+    } else { setEmailError(""); }
   };
 
-  // ── Validate Step 1 form ─────────────────────────────────────────
+  // ── Validation ───────────────────────────────────────────────────
   const validateStep1 = () => {
     const errors = {};
-    if (files.length === 0)            errors.files        = "Please upload or capture at least one road image.";
-    if (!form.citizen_name.trim())     errors.citizen_name = "Full name is required.";
-    if (!form.location.trim())         errors.location     = "Damage location is required.";
-    if (!form.citizen_email)           errors.citizen_email = "Email is required for verification.";
-    else if (!isValidEmail(form.citizen_email)) {
-      errors.citizen_email = "Please enter a valid email address (e.g. name@gmail.com)";
-    }
-    if (!otpVerified)                  errors.citizen_email = "Please verify your email address via OTP.";
-
+    if (files.length === 0)        errors.files        = "Please upload or capture at least one road image.";
+    if (!form.citizen_name.trim()) errors.citizen_name = "Full name is required.";
+    if (!form.latitude)            errors.location     = "Please select your location on the map.";
+    if (!form.citizen_email)       errors.citizen_email = "Email is required for OTP verification.";
+    else if (!isValidEmail(form.citizen_email)) errors.citizen_email = "Please enter a valid email address.";
+    if (!otpVerified)              errors.otp          = "Please verify your email via OTP before submitting.";
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
 
-  // ── STEP 1 → STEP 2: Analyze ────────────────────────────────────
+  // Checklist for analyze button tooltip
+  const getReadinessIssues = () => {
+    const issues = [];
+    if (files.length === 0)   issues.push("Add at least one road image");
+    if (!form.latitude)       issues.push("Select location on the map");
+    if (!form.citizen_name.trim()) issues.push("Enter your full name");
+    if (!otpVerified)         issues.push("Verify your email via OTP");
+    return issues;
+  };
+
+  const isReadyToAnalyze = () => getReadinessIssues().length === 0;
+
+  // ── Analyze ──────────────────────────────────────────────────────
   const handleAnalyze = async () => {
     if (!validateStep1()) return;
-
-    setAnalyzing(true);
-    setAnalyzeError("");
-
+    setAnalyzing(true); setAnalyzeError("");
     const fd = new FormData();
     files.forEach(f => fd.append("files", f));
-
     try {
       const res = await axios.post(`${API_BASE}/analyze`, fd, {
         headers: { "Content-Type": "multipart/form-data" },
@@ -255,35 +242,22 @@ export default function DetectPage() {
       const detail = err.response?.data?.detail;
       const msg = typeof detail === "object"
         ? `${detail.filename}: ${detail.reason}`
-        : detail || "Analysis failed. Please check backend is running at localhost:8000";
+        : detail || "Analysis failed. Please check backend is running.";
       setAnalyzeError(msg);
-    } finally {
-      setAnalyzing(false);
-    }
+    } finally { setAnalyzing(false); }
   };
 
-  // ── STEP 2 → STEP 3: Submit ──────────────────────────────────────
+  // ── Submit ───────────────────────────────────────────────────────
   const handleSubmit = async () => {
-    // Re-validate email in case they edited it on Step 2
     if (form.citizen_email && !isValidEmail(form.citizen_email)) {
-      setEmailError("Please enter a valid email address (e.g. name@gmail.com)");
-      return;
+      setEmailError("Please enter a valid email address."); return;
     }
-    if (!form.citizen_name.trim()) {
-      setSubmitError("Name is required.");
-      return;
-    }
-    if (!form.latitude || !form.longitude) {
-      alert("Please select the complaint location on the map.");
-      setSubmitError("Please select the complaint location on the map.");
-      return;
-    }
+    if (!form.citizen_name.trim()) { setSubmitError("Name is required."); return; }
+    if (!form.latitude || !form.longitude) { setSubmitError("Please select the damage location on the map."); return; }
 
-    setSubmitting(true);
-    setSubmitError("");
-    setStepsDone([]);
+    setSubmitting(true); setSubmitError(""); setStepsDone([]);
 
-    const summary = analysisData.batch_summary;
+    const summary      = analysisData.batch_summary;
     const captchaToken = await getCaptchaToken();
 
     let submitRes;
@@ -293,9 +267,9 @@ export default function DetectPage() {
         citizen_email:    form.citizen_email || "",
         citizen_phone:    form.citizen_phone || "",
         location: {
-          latitude:       form.latitude,
-          longitude:      form.longitude,
-          address:        form.address || form.location,
+          latitude:  form.latitude,
+          longitude: form.longitude,
+          address:   form.address || form.location,
         },
         image_paths:      analysisData._image_paths,
         processed_paths:  analysisData._processed_paths,
@@ -308,8 +282,6 @@ export default function DetectPage() {
         captcha_token:    captchaToken,
       });
       submitRes = res.data;
-
-      // Fix 404: backend renamed tmp_ files → update image URLs to permanent paths
       if (submitRes.permanent_image_paths && submitRes.permanent_processed_paths) {
         setAnalysisData(prev => ({
           ...prev,
@@ -324,23 +296,16 @@ export default function DetectPage() {
       }
     } catch (err) {
       setSubmitError(err.response?.data?.detail || "Submission failed. Please try again.");
-      setSubmitting(false);
-      return;
+      setSubmitting(false); return;
     }
 
-    // Animate progress steps
     await delay(600);  setStepsDone(["db"]);
     await delay(700);  setStepsDone(["db", "email"]);
     await delay(700);  setStepsDone(["db", "email", "pdf"]);
     await delay(400);
 
-    // Auto-download PDF
     printReportAsPDF({
-      batchReport: {
-        ...summary,
-        report_id:    submitRes.report_id,
-        generated_at: submitRes.created_at,
-      },
+      batchReport: { ...summary, report_id: submitRes.report_id, generated_at: submitRes.created_at },
       imageResults: analysisData.results,
       citizen: { name: form.citizen_name, email: form.citizen_email, phone: form.citizen_phone },
       location: form.location,
@@ -353,25 +318,21 @@ export default function DetectPage() {
 
   const delay = (ms) => new Promise(res => setTimeout(res, ms));
 
-  // ── Reset ────────────────────────────────────────────────────────
   const handleReset = () => {
     setFiles([]); setPreviews([]);
     setAnalysisData(null); setSubmitResult(null);
     setStepsDone([]); setAnalyzeError(""); setSubmitError("");
     setEmailError(""); setFormErrors({});
+    setOtp(""); setOtpSent(false); setOtpVerified(false); setOtpError(""); setOtpSuccess("");
     setAnalyzing(false); setSubmitting(false);
     setStep(1);
-    setForm({ 
-      citizen_name: "", citizen_email: "", citizen_phone: "", location: gpsAddress || "",
-      latitude: null, longitude: null, address: ""
-    });
+    setForm({ citizen_name: "", citizen_email: "", citizen_phone: "", location: gpsAddress || "", latitude: null, longitude: null, address: "" });
     stopCamera(); setCameraActive(false);
   };
 
   const batchSummary = analysisData?.batch_summary;
-  const pCfg = batchSummary
-    ? (PRIORITY_CONFIG[batchSummary.overall_priority] || PRIORITY_CONFIG["CLEAR"])
-    : null;
+  const pCfg = batchSummary ? (PRIORITY_CONFIG[batchSummary.overall_priority] || PRIORITY_CONFIG["CLEAR"]) : null;
+  const readinessIssues = getReadinessIssues();
 
   // ════════════════════════════════════════════════════════════════
   return (
@@ -382,7 +343,6 @@ export default function DetectPage() {
         <p className="page-subtitle">Upload road images for instant AI-powered damage assessment</p>
       </div>
 
-      {/* Step Indicator */}
       <StepIndicator currentStep={step} />
 
       {/* ══════════════ STEP 1 ══════════════ */}
@@ -395,7 +355,7 @@ export default function DetectPage() {
               <div className="form-card-header">
                 <span className="form-card-icon">📸</span>
                 <span>
-                  Add Road Images
+                  Road Images
                   {files.length > 0 && <span className="img-count-badge">{files.length}/10</span>}
                 </span>
               </div>
@@ -415,7 +375,7 @@ export default function DetectPage() {
                     <div className="upload-icon">📁</div>
                     <div className="upload-title">Drag & Drop road images here</div>
                     <div className="upload-sub">or click to browse</div>
-                    <div className="upload-formats">JPG, PNG, JPEG, WEBP — up to 10 images, max 10MB each</div>
+                    <div className="upload-formats">JPG, PNG, WEBP — up to 10 images, max 10MB each</div>
                   </div>
                 </div>
               )}
@@ -423,8 +383,8 @@ export default function DetectPage() {
               {tab === "camera" && (
                 <div className="tab-content">
                   <div className={`gps-status-bar gps-${gpsStatus}`}>
-                    {gpsStatus === "idle"       && <span>📍 GPS location will be requested</span>}
-                    {gpsStatus === "requesting" && <span>📍 Requesting GPS location...</span>}
+                    {gpsStatus === "idle"       && <span>📍 GPS will be requested</span>}
+                    {gpsStatus === "requesting" && <span>📍 Requesting GPS...</span>}
                     {gpsStatus === "granted"    && <span>✅ GPS: {gpsAddress}</span>}
                     {gpsStatus === "denied"     && <span>⚠️ GPS denied <button className="gps-retry-btn" onClick={requestGPS}>Retry</button></span>}
                     {gpsStatus === "error"      && <span>⚠️ GPS unavailable <button className="gps-retry-btn" onClick={requestGPS}>Retry</button></span>}
@@ -453,7 +413,6 @@ export default function DetectPage() {
                 </div>
               )}
 
-              {/* Image Manager */}
               {previews.length > 0 && (
                 <div className="image-manager">
                   <div className="img-manager-title">
@@ -467,26 +426,57 @@ export default function DetectPage() {
                     {previews.map((p, i) => (
                       <div className="img-thumb" key={i}>
                         <img src={p} alt={`Image ${i+1}`} />
-                        <button className="img-delete-btn" onClick={() => removeFile(i)} title="Remove">✕</button>
+                        <button className="img-delete-btn" onClick={() => removeFile(i)}>✕</button>
                         <div className="img-thumb-label">{i+1}</div>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
-
               {formErrors.files && <div className="field-error" style={{margin:"0.5rem 1rem 0.75rem"}}>⚠️ {formErrors.files}</div>}
             </div>
+          </div>
 
-            {/* Citizen & Complaint Info */}
+          {/* RIGHT: Form — Location first, then details */}
+          <div className="detect-results-panel">
+
+            {/* ── Location Card (FIRST) ── */}
+            <div className="form-card">
+              <div className="form-card-header">
+                <span className="form-card-icon">📍</span>
+                <span>Damage Location <span className="required-star">*</span></span>
+                {form.latitude && (
+                  <span className="verified-inline">✅ Location set</span>
+                )}
+              </div>
+              <div style={{padding:"1rem"}}>
+                <LocationPicker
+                  onLocationSelect={(data) => {
+                    setForm(prev => ({
+                      ...prev,
+                      latitude:  data.latitude,
+                      longitude: data.longitude,
+                      address:   data.address,
+                      location:  data.address,
+                    }));
+                    setFormErrors(fe => ({...fe, location: ""}));
+                  }}
+                />
+                {formErrors.location && (
+                  <div className="field-error" style={{marginTop:"0.5rem"}}>⚠️ {formErrors.location}</div>
+                )}
+              </div>
+            </div>
+
+            {/* ── Citizen Info Card ── */}
             <div className="form-card">
               <div className="form-card-header">
                 <span className="form-card-icon">👤</span>
-                <span>Complaint Information</span>
+                <span>Your Details</span>
               </div>
               <div className="form-grid">
 
-
+                {/* Name */}
                 <div className="form-group">
                   <label>Full Name <span className="required-star">*</span></label>
                   <input
@@ -499,48 +489,87 @@ export default function DetectPage() {
                   {formErrors.citizen_name && <div className="field-error">⚠️ {formErrors.citizen_name}</div>}
                 </div>
 
+                {/* Email + OTP — clean dedicated section */}
                 <div className="form-group">
                   <label>Email Address <span className="required-star">*</span></label>
-                  <div className="email-input-row" style={{display:"flex", gap:"8px"}}>
+
+                  {/* Email input row */}
+                  <div className="otp-email-row">
                     <input
                       type="email"
                       placeholder="your@email.com"
                       value={form.citizen_email}
                       disabled={otpVerified}
                       className={emailError || formErrors.citizen_email ? "input-error" : ""}
-                      onChange={e => { setForm({...form, citizen_email: e.target.value}); setEmailError(""); setFormErrors(fe => ({...fe, citizen_email: ""})); }}
+                      onChange={e => {
+                        setForm({...form, citizen_email: e.target.value});
+                        setEmailError(""); setOtpSent(false); setOtpVerified(false);
+                        setOtpSuccess(""); setFormErrors(fe => ({...fe, citizen_email: "", otp: ""}));
+                      }}
                       onBlur={handleEmailBlur}
-                      style={{flex:1}}
                     />
                     {!otpVerified && (
-                      <button className="btn-verify-email" onClick={handleSendOtp} disabled={otpLoading || !form.citizen_email}
-                        style={{padding:"0 12px", background:"#003366", color:"#fff", border:"none", borderRadius:"4px", fontSize:"0.8rem", cursor:"pointer"}}>
-                        {otpLoading ? "..." : otpSent ? "Resend" : "Verify"}
+                      <button
+                        className="btn-otp-send"
+                        onClick={handleSendOtp}
+                        disabled={otpLoading || !form.citizen_email || !isValidEmail(form.citizen_email)}
+                      >
+                        {otpLoading && !otpSent ? (
+                          <><span className="spinner" style={{width:"12px",height:"12px"}}></span></>
+                        ) : otpSent ? "Resend" : "Send OTP"}
                       </button>
                     )}
-                    {otpVerified && <span className="verified-badge" style={{color:"#138808", fontWeight:700, fontSize:"0.8rem", display:"flex", alignItems:"center"}}>✅ Verified</span>}
                   </div>
 
-                  {otpSent && !otpVerified && (
-                    <div className="otp-entry-row" style={{display:"flex", gap:"8px", marginTop:"8px"}}>
-                      <input type="text" maxLength="6" placeholder="6-digit OTP" value={otp} onChange={e => setOtp(e.target.value)}
-                        style={{flex:1, textAlign:"center", letterSpacing:"4px", fontWeight:700}} />
-                      <button className="btn-confirm-otp" onClick={handleVerifyOtp} disabled={otpLoading}
-                        style={{padding:"0 12px", background:"#138808", color:"#fff", border:"none", borderRadius:"4px", fontSize:"0.8rem", cursor:"pointer"}}>
-                        {otpLoading ? "..." : "Confirm Code"}
-                      </button>
+                  {/* OTP verified state */}
+                  {otpVerified && (
+                    <div className="otp-verified-bar">
+                      <span>✅</span>
+                      <span>Email verified — <strong>{form.citizen_email}</strong></span>
                     </div>
                   )}
 
-                  {otpError && <div className="field-error" style={{color:"#c0392b", fontSize:"0.72rem", marginTop:"4px"}}>⚠️ {otpError}</div>}
-                  {(emailError || formErrors.citizen_email) && (
-                    <div className="field-error" style={{color:"#c0392b", fontSize:"0.72rem", marginTop:"4px"}}>⚠️ {emailError || formErrors.citizen_email}</div>
+                  {/* OTP entry — shown after send, before verify */}
+                  {otpSent && !otpVerified && (
+                    <div className="otp-entry-block">
+                      <div className="otp-entry-label">
+                        📧 Enter the 6-digit code sent to <strong>{form.citizen_email}</strong>
+                      </div>
+                      <div className="otp-input-row">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength="6"
+                          placeholder="_ _ _ _ _ _"
+                          value={otp}
+                          onChange={e => { setOtp(e.target.value.replace(/\D/g,"")); setOtpError(""); }}
+                          className="otp-digit-input"
+                        />
+                        <button
+                          className="btn-otp-verify"
+                          onClick={handleVerifyOtp}
+                          disabled={otpLoading || otp.length !== 6}
+                        >
+                          {otpLoading ? <span className="spinner" style={{width:"12px",height:"12px"}}></span> : "Verify"}
+                        </button>
+                      </div>
+                    </div>
                   )}
-                  {!emailError && !formErrors.citizen_email && !otpSent && (
-                    <span className="form-hint" style={{fontSize:"0.7rem", color:"#888"}}>📧 OTP verification required to prevent spam</span>
+
+                  {otpError   && <div className="field-error" style={{marginTop:"0.4rem"}}>⚠️ {otpError}</div>}
+                  {otpSuccess && !otpVerified && <div className="otp-success-note">{otpSuccess}</div>}
+                  {(emailError || formErrors.citizen_email) && (
+                    <div className="field-error" style={{marginTop:"0.4rem"}}>⚠️ {emailError || formErrors.citizen_email}</div>
+                  )}
+                  {formErrors.otp && !otpVerified && (
+                    <div className="field-error" style={{marginTop:"0.4rem"}}>⚠️ {formErrors.otp}</div>
+                  )}
+                  {!otpSent && !otpVerified && !emailError && (
+                    <div className="form-hint">📧 OTP verification required to submit</div>
                   )}
                 </div>
 
+                {/* Phone */}
                 <div className="form-group">
                   <label>Phone Number <span className="optional-tag">Optional</span></label>
                   <input
@@ -551,56 +580,45 @@ export default function DetectPage() {
                   />
                 </div>
 
-                <div className="form-group">
-                  <label>
-                    Precise Damage Location <span className="required-star">*</span>
-                  </label>
-                  <LocationPicker 
-                    onLocationSelect={(data) => {
-                      setForm(prev => ({
-                        ...prev, 
-                        latitude: data.latitude, 
-                        longitude: data.longitude, 
-                        address: data.address,
-                        location: data.address // Use address as the 'location' text field
-                      }));
-                      setFormErrors(fe => ({...fe, location: ""}));
-                    }} 
-                  />
-                  {formErrors.location && <div className="field-error">⚠️ {formErrors.location}</div>}
-                </div>
-
-                <div className="security-info-row" style={{marginTop:"8px", textAlign:"right", padding:"0 4px"}}>
-                  <span style={{fontSize:"0.65rem", color:"#888", fontStyle:"italic"}}>
-                    🛡️ This site is protected by reCAPTCHA and the Google <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer" style={{color:"#888"}}>Privacy Policy</a> and <a href="https://policies.google.com/terms" target="_blank" rel="noreferrer" style={{color:"#888"}}>Terms of Service</a> apply.
-                  </span>
-                </div>
-
               </div>
             </div>
 
-            {analyzeError && <div className="error-box" style={{marginBottom:"1rem"}}>⚠️ {analyzeError}</div>}
+            {/* ── Readiness Checklist + Analyze Button ── */}
+            <div className="analyze-panel">
+              {analyzeError && (
+                <div className="error-box" style={{marginBottom:"1rem"}}>⚠️ {analyzeError}</div>
+              )}
 
-            <div className="submit-row">
-              <button 
-                className="btn-submit" 
-                onClick={handleAnalyze} 
-                disabled={analyzing || !form.latitude}
-                title={!form.latitude ? "Please select a location on the map first" : ""}
+              {/* Checklist — only shown when not ready */}
+              {!isReadyToAnalyze() && (
+                <div className="readiness-checklist">
+                  <div className="readiness-title">Complete these steps to analyze:</div>
+                  {readinessIssues.map((issue, i) => (
+                    <div className="readiness-item" key={i}>
+                      <span className="readiness-dot">○</span>
+                      <span>{issue}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {isReadyToAnalyze() && (
+                <div className="readiness-ready">
+                  ✅ All set — ready to analyze {files.length} image{files.length !== 1 ? "s" : ""}
+                </div>
+              )}
+
+              <button
+                className={`btn-submit ${isReadyToAnalyze() ? "btn-submit-ready" : ""}`}
+                onClick={handleAnalyze}
+                disabled={analyzing}
               >
                 {analyzing
-                  ? <><span className="spinner"></span> Analyzing {files.length} image(s)...</>
-                  : "🔍 Analyze Images"}
+                  ? <><span className="spinner"></span> Analyzing {files.length} image(s)…</>
+                  : isReadyToAnalyze()
+                    ? "🔍 Analyze Images"
+                    : "🔍 Analyze Images"}
               </button>
-            </div>
-          </div>
-
-          {/* RIGHT: Placeholder */}
-          <div className="detect-results-panel">
-            <div className="results-placeholder">
-              <div className="placeholder-icon">🛣️</div>
-              <div className="placeholder-title">Detection Results</div>
-              <div className="placeholder-sub">Add images, fill in your details, and click Analyze to run the AI assessment</div>
             </div>
           </div>
         </div>
@@ -609,8 +627,6 @@ export default function DetectPage() {
       {/* ══════════════ STEP 2 ══════════════ */}
       {step === 2 && analysisData && batchSummary && (
         <div className="detect-layout">
-
-          {/* LEFT: Editable form (citizen can fix typos before submitting) */}
           <div className="detect-form-panel">
             <div className="form-card">
               <div className="form-card-header">
@@ -619,55 +635,32 @@ export default function DetectPage() {
                 <span className="editable-tag">✏️ Editable</span>
               </div>
               <div className="form-grid">
-
                 <div className="form-group">
                   <label>Full Name <span className="required-star">*</span></label>
-                  <input
-                    type="text"
-                    placeholder="Enter your full name"
-                    value={form.citizen_name}
-                    onChange={e => setForm({...form, citizen_name: e.target.value})}
-                  />
+                  <input type="text" placeholder="Enter your full name" value={form.citizen_name}
+                    onChange={e => setForm({...form, citizen_name: e.target.value})} />
                 </div>
-
                 <div className="form-group">
-                  <label>Email Address <span className="optional-tag">Optional</span></label>
-                  <input
-                    type="email"
-                    placeholder="your@email.com"
-                    value={form.citizen_email}
+                  <label>Email Address</label>
+                  <input type="email" placeholder="your@email.com" value={form.citizen_email}
                     className={emailError ? "input-error" : ""}
                     onChange={e => { setForm({...form, citizen_email: e.target.value}); setEmailError(""); }}
-                    onBlur={handleEmailBlur}
-                  />
+                    onBlur={handleEmailBlur} />
                   {emailError && <div className="field-error">⚠️ {emailError}</div>}
                 </div>
-
                 <div className="form-group">
                   <label>Phone Number <span className="optional-tag">Optional</span></label>
-                  <input
-                    type="tel"
-                    placeholder="+91 XXXXX XXXXX"
-                    value={form.citizen_phone}
-                    onChange={e => setForm({...form, citizen_phone: e.target.value})}
-                  />
+                  <input type="tel" placeholder="+91 XXXXX XXXXX" value={form.citizen_phone}
+                    onChange={e => setForm({...form, citizen_phone: e.target.value})} />
                 </div>
-
-
                 <div className="form-group">
-                  <label>Damage Location <span className="required-star">*</span></label>
-                  <input
-                    type="text"
-                    placeholder="e.g. NH-44, Near Nagpur Toll"
-                    value={form.location}
-                    onChange={e => setForm({...form, location: e.target.value})}
-                  />
+                  <label>Damage Location</label>
+                  <input type="text" value={form.location}
+                    onChange={e => setForm({...form, location: e.target.value})} />
                 </div>
-
               </div>
             </div>
 
-            {/* Image thumbs (read-only) */}
             <div className="form-card">
               <div className="form-card-header">
                 <span className="form-card-icon">📸</span>
@@ -687,19 +680,13 @@ export default function DetectPage() {
 
             {submitError && <div className="error-box" style={{marginBottom:"1rem"}}>⚠️ {submitError}</div>}
 
-            {/* Submit button */}
             {!submitting && (
               <div className="submit-row">
-                <button className="btn-confirm-submit" onClick={handleSubmit}>
-                  ✅ Submit Official Report
-                </button>
-                <button className="btn-back" onClick={() => { setStep(1); setAnalysisData(null); }}>
-                  ← Go Back & Edit Images
-                </button>
+                <button className="btn-confirm-submit" onClick={handleSubmit}>✅ Submit Official Report</button>
+                <button className="btn-back" onClick={() => { setStep(1); setAnalysisData(null); }}>← Go Back & Edit</button>
               </div>
             )}
 
-            {/* Submission progress */}
             {submitting && (
               <div className="submission-progress-card">
                 <div className="spc-title">Submitting Your Report...</div>
@@ -715,23 +702,18 @@ export default function DetectPage() {
                 })}
               </div>
             )}
-
             <button className="btn-reset-small" onClick={handleReset} style={{marginTop:"0.75rem"}}>↺ Start New Report</button>
           </div>
 
-          {/* RIGHT: Detection Results */}
           <div className="detect-results-panel">
-
-            {/* Batch Summary */}
             <div className="batch-summary-card" style={{borderColor: pCfg.border}}>
               <div className="bsc-header" style={{background: pCfg.color}}>
                 <div className="bsc-left">
                   <div className="bsc-report-id">AI Analysis Complete</div>
-                  <div className="bsc-sub">{batchSummary.total_images} image(s) analyzed — review and submit below</div>
+                  <div className="bsc-sub">{batchSummary.total_images} image(s) analyzed</div>
                 </div>
                 <div className="bsc-priority-badge">{pCfg.icon} {batchSummary.overall_priority}</div>
               </div>
-
               {batchSummary.has_detection ? (
                 <div className="bsc-stats" style={{background: pCfg.bg}}>
                   <div className="bsc-stat"><div className="bsc-stat-label">Total Potholes</div><div className="bsc-stat-val">{batchSummary.total_potholes}</div></div>
@@ -748,14 +730,13 @@ export default function DetectPage() {
               )}
             </div>
 
-            {/* Per-image result cards */}
             {analysisData.results.map((result, idx) => {
               const ir    = result.image_report;
               const iPCfg = PRIORITY_CONFIG[ir?.priority_level || "CLEAR"] || PRIORITY_CONFIG["CLEAR"];
               return (
                 <div className="result-card" key={idx}>
                   <div className="result-card-header">
-                    <span>🖼️ Image {idx+1} of {analysisData.results.length}: {result.filename}</span>
+                    <span>🖼️ Image {idx+1}: {result.filename}</span>
                     <span className="report-id-badge" style={{background: iPCfg.color}}>
                       {ir ? ir.priority_level : "CLEAR"}
                     </span>
@@ -786,7 +767,7 @@ export default function DetectPage() {
                     <div className="no-detection-box" style={{margin:"0 1.25rem 1rem"}}>
                       <div className="no-det-icon">✅</div>
                       <div className="no-det-title">No Damage Detected</div>
-                      <div className="no-det-sub">Road appears in good condition in this image.</div>
+                      <div className="no-det-sub">Road appears in good condition.</div>
                     </div>
                   )}
                 </div>
@@ -805,32 +786,21 @@ export default function DetectPage() {
             <div className="sb-report-id">{submitResult.report_id}</div>
             <div className="sb-sub">Your report has been officially recorded.</div>
             <div className="sb-details">
-              {/* Only show email line if email was actually provided */}
               {form.citizen_email && submitResult.email_sent && (
-               <div className="sb-detail-item">✅ Confirmation email sent to <strong>{form.citizen_email}</strong></div>
+                <div className="sb-detail-item">✅ Confirmation email sent to <strong>{form.citizen_email}</strong></div>
               )}
               <div className="sb-detail-item">📍 Location: <strong>{submitResult.location?.address || form.address || form.location}</strong></div>
-              {submitResult.location?.latitude && (
-                <div className="sb-detail-item" style={{fontSize:"0.8rem", color:"#666", paddingLeft:"24px"}}>
-                  GPS: {submitResult.location.latitude.toFixed(5)}, {submitResult.location.longitude.toFixed(5)}
-                </div>
-              )}
-              <div className="sb-detail-item">📄 PDF report has been downloaded to your device</div>
+              <div className="sb-detail-item">📄 PDF report downloaded to your device</div>
             </div>
             <div className="sb-track-note">
-              Track your report anytime at the <strong>Track Report</strong> page using ID: <strong>{submitResult.report_id}</strong>
+              Track anytime at <strong>Track Report</strong> using ID: <strong>{submitResult.report_id}</strong>
             </div>
-            <div className="sb-actions" style={{display:"flex", gap:"1rem", justifyContent:"center", marginTop:"1.5rem"}}>
+            <div className="sb-actions" style={{display:"flex", gap:"1rem", justifyContent:"center", marginTop:"1.5rem", flexWrap:"wrap"}}>
               <button className="btn-submit" style={{width:"auto", padding:"0.75rem 2rem"}} onClick={handleReset}>
                 ↺ Start New Report
               </button>
-              <button 
-                className="btn-submit" 
-                style={{width:"auto", padding:"0.75rem 2rem", background:"#003366"}}
-                onClick={() => {
-                  window.location.href = `/track?id=${submitResult.report_id}&email=${form.citizen_email}`;
-                }}
-              >
+              <button className="btn-submit" style={{width:"auto", padding:"0.75rem 2rem", background:"var(--gov-blue)"}}
+                onClick={() => { window.location.href = `/track?id=${submitResult.report_id}&email=${form.citizen_email}`; }}>
                 🔍 Track Live Progress
               </button>
             </div>
@@ -838,96 +808,199 @@ export default function DetectPage() {
         </div>
       )}
 
-      {/* Inline styles for new elements */}
       <style>{`
-        /* ── Step Indicator ── */
-        .step-indicator {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 0;
-          padding: 1.5rem 2rem 0.5rem;
-          max-width: 480px;
-          margin: 0 auto;
-        }
-        .step-indicator-item {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          position: relative;
-          flex: 1;
-        }
-        .step-circle {
-          width: 36px; height: 36px;
-          border-radius: 50%;
-          display: flex; align-items: center; justify-content: center;
-          font-weight: 700; font-size: 0.9rem;
-          border: 2px solid #ccc;
-          background: #fff;
-          color: #999;
-          transition: all 0.3s;
-          z-index: 1;
-        }
-        .step-active  { border-color: #003366; background: #003366; color: #fff; }
-        .step-done    { border-color: #138808; background: #138808; color: #fff; }
-        .step-pending { border-color: #ccc; background: #f5f5f5; color: #aaa; }
-        .step-label {
-          font-size: 0.72rem; color: #888; margin-top: 0.3rem;
-          text-align: center; white-space: nowrap;
-        }
-        .step-label-active { color: #003366; font-weight: 600; }
-        .step-connector {
-          position: absolute;
-          top: 18px; left: calc(50% + 18px);
-          width: calc(100% - 36px);
-          height: 2px;
-          background: #ccc;
-          z-index: 0;
-        }
-        .step-connector-done { background: #138808; }
+        /* Step indicator */
+        .step-indicator { display:flex; align-items:center; justify-content:center; padding:1.5rem 2rem 0.5rem; max-width:480px; margin:0 auto; }
+        .step-indicator-item { display:flex; flex-direction:column; align-items:center; position:relative; flex:1; }
+        .step-circle { width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:0.9rem; border:2px solid #ccc; background:#fff; color:#999; transition:all 0.3s; z-index:1; }
+        .step-active  { border-color:var(--gov-blue,#003366); background:var(--gov-blue,#003366); color:#fff; }
+        .step-done    { border-color:var(--green-india,#138808); background:var(--green-india,#138808); color:#fff; }
+        .step-pending { border-color:#ccc; background:#f5f5f5; color:#aaa; }
+        .step-label { font-size:0.72rem; color:#888; margin-top:0.3rem; text-align:center; white-space:nowrap; }
+        .step-label-active { color:var(--gov-blue,#003366); font-weight:600; }
+        .step-connector { position:absolute; top:18px; left:calc(50% + 18px); width:calc(100% - 36px); height:2px; background:#ccc; z-index:0; }
+        .step-connector-done { background:var(--green-india,#138808); }
 
-        /* ── Editable tag ── */
-        .editable-tag {
+        /* OTP section */
+        .otp-email-row {
+          display: flex;
+          gap: 0.5rem;
+          align-items: stretch;
+        }
+        .otp-email-row input { flex: 1; min-width: 0; }
+        .btn-otp-send {
+          padding: 0 1rem;
+          background: var(--gov-blue, #003366);
+          color: #fff;
+          border: none;
+          border-radius: var(--radius, 8px);
+          font-size: 0.8rem;
+          font-weight: 700;
+          cursor: pointer;
+          white-space: nowrap;
+          font-family: inherit;
+          min-height: 44px;
+          transition: background 0.2s;
+          flex-shrink: 0;
+        }
+        .btn-otp-send:hover:not(:disabled) { background: var(--gov-blue-dark, #002244); }
+        .btn-otp-send:disabled { background: #9aabb8; cursor: not-allowed; }
+
+        .otp-entry-block {
+          margin-top: 0.75rem;
+          background: #f0f4ff;
+          border: 1px solid #c7d7f5;
+          border-left: 3px solid var(--gov-blue, #003366);
+          border-radius: var(--radius, 8px);
+          padding: 0.85rem 1rem;
+        }
+        .otp-entry-label {
+          font-size: 0.78rem;
+          color: #444;
+          margin-bottom: 0.6rem;
+          line-height: 1.4;
+        }
+        .otp-input-row {
+          display: flex;
+          gap: 0.5rem;
+          align-items: stretch;
+        }
+        .otp-digit-input {
+          flex: 1;
+          text-align: center;
+          letter-spacing: 6px;
+          font-size: 1.1rem;
+          font-weight: 700;
+          border: 1.5px solid var(--border, #DDE1E7);
+          border-radius: var(--radius, 8px);
+          padding: 0.6rem;
+          font-family: monospace;
+          min-height: 48px;
+        }
+        .otp-digit-input:focus {
+          outline: none;
+          border-color: var(--gov-blue, #003366);
+        }
+        .btn-otp-verify {
+          padding: 0 1.25rem;
+          background: var(--green-india, #138808);
+          color: #fff;
+          border: none;
+          border-radius: var(--radius, 8px);
+          font-size: 0.88rem;
+          font-weight: 700;
+          cursor: pointer;
+          font-family: inherit;
+          min-height: 48px;
+          transition: background 0.2s;
+          flex-shrink: 0;
+        }
+        .btn-otp-verify:hover:not(:disabled) { background: #0d6606; }
+        .btn-otp-verify:disabled { background: #9aabb8; cursor: not-allowed; }
+
+        .otp-verified-bar {
+          display: flex;
+          align-items: center;
+          gap: 0.5rem;
+          margin-top: 0.5rem;
+          background: #f0fff4;
+          border: 1px solid #b7dfbf;
+          border-left: 3px solid var(--green-india, #138808);
+          border-radius: var(--radius, 8px);
+          padding: 0.6rem 0.85rem;
+          font-size: 0.85rem;
+          color: #1a6e35;
+          font-weight: 500;
+        }
+        .otp-success-note {
+          font-size: 0.78rem;
+          color: #1a6e35;
+          margin-top: 0.35rem;
+          padding: 0.3rem 0.5rem;
+          background: #f0fff4;
+          border-radius: 4px;
+        }
+
+        /* Verified inline badge in card header */
+        .verified-inline {
           margin-left: auto;
           font-size: 0.72rem;
-          color: #27ae60;
-          background: #eafaf1;
-          border: 1px solid #a9dfbf;
+          color: var(--green-india, #138808);
+          background: rgba(19,136,8,0.08);
+          border: 1px solid rgba(19,136,8,0.2);
           border-radius: 4px;
           padding: 0.15rem 0.5rem;
         }
 
-        /* ── Field error ── */
-        .field-error {
+        /* Readiness checklist */
+        .analyze-panel {
+          margin-bottom: 1rem;
+        }
+        .readiness-checklist {
+          background: #fffbf0;
+          border: 1px solid #ffe082;
+          border-left: 3px solid var(--saffron, #FF6600);
+          border-radius: var(--radius, 8px);
+          padding: 0.85rem 1rem;
+          margin-bottom: 0.85rem;
+        }
+        .readiness-title {
           font-size: 0.78rem;
-          color: #c0392b;
-          margin-top: 0.3rem;
+          font-weight: 700;
+          color: #8a6200;
+          margin-bottom: 0.5rem;
+          text-transform: uppercase;
+          letter-spacing: 0.04em;
         }
-        input.input-error {
-          border-color: #c0392b !important;
-          background: #fdecea !important;
+        .readiness-item {
+          display: flex;
+          align-items: center;
+          gap: 0.5rem;
+          font-size: 0.82rem;
+          color: #7a5500;
+          padding: 0.2rem 0;
         }
-
-        /* ── Back button ── */
-        .btn-back {
-          width: 100%;
-          padding: 0.65rem;
-          background: #f0f0f0;
-          color: #555;
-          border: 1px solid #ddd;
-          border-radius: 6px;
+        .readiness-dot {
+          color: var(--saffron, #FF6600);
           font-size: 0.9rem;
-          cursor: pointer;
-          margin-top: 0.6rem;
-          transition: background 0.2s;
+          flex-shrink: 0;
         }
-        .btn-back:hover { background: #e0e0e0; }
+        .readiness-ready {
+          background: #f0fff4;
+          border: 1px solid #b7dfbf;
+          border-left: 3px solid var(--green-india, #138808);
+          border-radius: var(--radius, 8px);
+          padding: 0.75rem 1rem;
+          font-size: 0.85rem;
+          color: #1a6e35;
+          font-weight: 600;
+          margin-bottom: 0.85rem;
+        }
+        .btn-submit-ready {
+          background: var(--gov-blue, #003366) !important;
+          box-shadow: 0 4px 14px rgba(0,51,102,0.25);
+        }
 
-        /* ── Step 3 wrapper ── */
-        .step3-wrapper {
-          max-width: 640px;
-          margin: 2rem auto;
-          padding: 0 1rem;
+        /* Field errors */
+        .field-error { font-size:0.78rem; color:#c0392b; margin-top:0.3rem; }
+        input.input-error { border-color:#c0392b !important; background:#fdecea !important; }
+
+        /* Back button */
+        .btn-back { width:100%; padding:0.65rem; background:#f0f0f0; color:#555; border:1px solid #ddd; border-radius:6px; font-size:0.9rem; cursor:pointer; margin-top:0.6rem; transition:background 0.2s; font-family:inherit; }
+        .btn-back:hover { background:#e0e0e0; }
+
+        /* Editable tag */
+        .editable-tag { margin-left:auto; font-size:0.72rem; color:#27ae60; background:#eafaf1; border:1px solid #a9dfbf; border-radius:4px; padding:0.15rem 0.5rem; }
+
+        /* Step 3 */
+        .step3-wrapper { max-width:640px; margin:2rem auto; padding:0 1rem; }
+
+        /* Mobile */
+        @media (max-width: 600px) {
+          .otp-email-row { flex-wrap: wrap; }
+          .btn-otp-send { width: 100%; }
+          .otp-input-row { flex-direction: column; }
+          .btn-otp-verify { width: 100%; }
         }
       `}</style>
     </main>

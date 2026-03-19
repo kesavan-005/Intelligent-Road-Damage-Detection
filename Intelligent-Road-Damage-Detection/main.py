@@ -466,6 +466,107 @@ def calculate_severity(x1: float, y1: float, x2: float, y2: float,
 
     return adjusted_weight, label, base_weight
 
+
+def filter_false_detections(boxes, image_height: int, image_width: int) -> list:
+    """
+    Filters out likely false detections:
+    1. Detections in top 30% of image (sky, overhead signs, dashboards)
+    2. Detections covering >60% of image area (usually misfire on whole frame)
+    3. Very thin horizontal bands (likely road markings, not potholes)
+    """
+    valid = []
+    top_cutoff   = image_height * 0.30   # ignore top 30%
+    max_area     = image_width * image_height * 0.60  # ignore >60% of frame
+
+    for box in boxes:
+        confidence = float(box.conf[0])
+        if confidence < 0.6:
+            continue
+
+        x1, y1, x2, y2 = box.xyxy[0].tolist()
+
+        # Filter 1: top 30% — sky, signs, dashboard
+        if y2 < top_cutoff:
+            print(f"[Filter] Skipped box at y2={y2:.0f} (top 30% cutoff={top_cutoff:.0f})")
+            continue
+
+        # Filter 2: box is too large — likely whole-frame misfire
+        box_area = (x2 - x1) * (y2 - y1)
+        if box_area > max_area:
+            print(f"[Filter] Skipped oversized box area={box_area:.0f}")
+            continue
+
+        # Filter 3: very thin horizontal band — aspect ratio check
+        # width much greater than height = road marking, not pothole
+        w = x2 - x1
+        h = y2 - y1
+        if h > 0 and (w / h) > 8:
+            print(f"[Filter] Skipped thin horizontal band w/h={w/h:.1f}")
+            continue
+
+        valid.append(box)
+
+    return valid
+# ─── False Detection Filters ──────────────────────────────────────────
+def filter_false_detections(boxes, image_height: int, image_width: int) -> list:
+    """
+    Filters out likely false detections:
+    1. Detections in top 30% of image (sky, overhead signs, dashboards)
+    2. Detections covering >60% of image area (whole-frame misfire)
+    3. Very thin horizontal bands (road markings, not potholes)
+    """
+    valid      = []
+    top_cutoff = image_height * 0.30
+    max_area   = image_width * image_height * 0.60
+
+    for box in boxes:
+        confidence = float(box.conf[0])
+        if confidence < 0.6:
+            continue
+
+        x1, y1, x2, y2 = box.xyxy[0].tolist()
+
+        # Filter 1: top 30% — sky, signs, dashboard
+        if y2 < top_cutoff:
+            print(f"[Filter] Skipped top-30% box y2={y2:.0f} cutoff={top_cutoff:.0f}")
+            continue
+
+        # Filter 2: box covers >60% of frame — likely misfire
+        box_area = (x2 - x1) * (y2 - y1)
+        if box_area > max_area:
+            print(f"[Filter] Skipped oversized box area={box_area:.0f}")
+            continue
+
+        # Filter 3: very thin horizontal band w/h > 8 — road marking
+        w = max(x2 - x1, 1)
+        h = max(y2 - y1, 1)
+        if (w / h) > 8:
+            print(f"[Filter] Skipped thin band w/h={w/h:.1f}")
+            continue
+
+        valid.append(box)
+
+    return valid
+
+
+def is_likely_road_image(image_width: int, image_height: int,
+                          filtered_box_count: int, raw_box_count: int):
+    """
+    Heuristic check to reject obviously non-road images.
+    Returns (is_valid, reason_if_invalid)
+    """
+    # Many raw detections but ALL filtered out → likely indoor/ceiling/sky
+    if raw_box_count >= 3 and filtered_box_count == 0:
+        return False, "Image does not appear to show a road surface. All detections were in non-road areas."
+
+    # Very tall portrait image with zero detections → likely selfie/screenshot
+    aspect = image_height / image_width if image_width > 0 else 1
+    if aspect > 2.2 and raw_box_count == 0:
+        return False, "Image appears to be a portrait photo or screenshot, not a road surface."
+
+    return True, ""
+
+
 # ─── Model ────────────────────────────────────────────────────────────
 def find_best_model():
     search_dir = "runs/detect"
@@ -555,11 +656,24 @@ async def analyze_images(
             severity_weights = []
             max_conf         = 0.0
 
-            if boxes is not None:
-                for box in boxes:
+            raw_box_count  = len(boxes) if boxes is not None else 0
+            filtered_boxes = filter_false_detections(boxes, height, width) if boxes is not None else []
+
+            # Non-road image rejection
+            is_valid, rejection_reason = is_likely_road_image(
+                width, height, len(filtered_boxes), raw_box_count
+            )
+            if not is_valid:
+                if os.path.exists(file_path):
+                    os.remove(file_path)
+                raise HTTPException(status_code=400, detail={
+                    "filename": filename,
+                    "reason": rejection_reason
+                })
+
+            if filtered_boxes:
+                for box in filtered_boxes:
                     confidence = float(box.conf[0])
-                    if confidence < 0.6:
-                        continue
                     if confidence > max_conf:
                         max_conf = confidence
 
@@ -572,11 +686,11 @@ async def analyze_images(
 
                     severity_weights.append(adj_weight)
                     detections.append({
-                        "confidence":   confidence,
-                        "weight":       adj_weight,
-                        "base_weight":  base_weight,
-                        "severity":     sev_label,
-                        "bbox":         [x1, y1, x2, y2],
+                        "confidence":  confidence,
+                        "weight":      adj_weight,
+                        "base_weight": base_weight,
+                        "severity":    sev_label,
+                        "bbox":        [x1, y1, x2, y2],
                     })
 
             processed_file_path = file_path  # default if no detection
