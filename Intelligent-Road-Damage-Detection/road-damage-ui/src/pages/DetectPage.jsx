@@ -86,6 +86,19 @@ export default function DetectPage() {
   const fileInputRef = useRef();
   const addMoreRef   = useRef();
 
+  // ── Prevent Accidental Tab Closure ───────────────────────────────
+  useEffect(() => {
+    const handleBeforeUnload = (e) => {
+      if (analyzing || submitting) {
+        e.preventDefault();
+        e.returnValue = "We are still processing your images. Are you sure you want to leave?";
+        return e.returnValue;
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [analyzing, submitting]);
+
   // ── GPS ──────────────────────────────────────────────────────────
   const requestGPS = useCallback(() => {
     setGpsStatus("requesting");
@@ -93,10 +106,18 @@ export default function DetectPage() {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const { latitude, longitude, accuracy } = pos.coords;
-        const locStr = `${latitude.toFixed(5)}° N, ${longitude.toFixed(5)}° E (±${Math.round(accuracy)}m)`;
-        setGpsAddress(locStr);
+        const locStr = `${latitude.toFixed(5)}° N, ${longitude.toFixed(5)}° E`;
+        
+        // Warn user if GPS is highly inaccurate
+        if (accuracy > 100) {
+          setGpsAddress(`${locStr} (Low Accuracy: ±${Math.round(accuracy)}m)`);
+          alert(`GPS accuracy is low (±${Math.round(accuracy)} meters). Please double-check the pin on the map and drag it to the exact pothole location.`);
+        } else {
+          setGpsAddress(`${locStr} (±${Math.round(accuracy)}m)`);
+        }
+
         setGpsStatus("granted");
-        setForm(f => ({ ...f, location: locStr }));
+        setForm(f => ({ ...f, location: locStr, latitude, longitude }));
       },
       (err) => setGpsStatus(err.code === 1 ? "denied" : "error"),
       { enableHighAccuracy: true, timeout: 10000 }
@@ -107,15 +128,27 @@ export default function DetectPage() {
   const startCamera = async () => {
     setCameraError("");
     try {
+      // ATTEMPT 1: Force exact environment camera (For mobile)
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: { facingMode: { exact: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
       streamRef.current = stream;
       if (videoRef.current) videoRef.current.srcObject = stream;
       setCameraActive(true);
-    } catch {
-      setCameraError("Camera access denied or unavailable on this device.");
+    } catch (err) {
+      // ATTEMPT 2: Fallback to any environment camera (For laptops/desktop)
+      try {
+        const fallbackStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment" },
+          audio: false,
+        });
+        streamRef.current = fallbackStream;
+        if (videoRef.current) videoRef.current.srcObject = fallbackStream;
+        setCameraActive(true);
+      } catch (fallbackErr) {
+        setCameraError("Camera access denied or unavailable on this device.");
+      }
     }
   };
 
@@ -155,7 +188,10 @@ export default function DetectPage() {
 
   const removeFile = (idx) => {
     setFiles(f => f.filter((_, i) => i !== idx));
-    setPreviews(p => p.filter((_, i) => i !== idx));
+    setPreviews(p => {
+      URL.revokeObjectURL(p[idx]); // Prevent mobile memory leak
+      return p.filter((_, i) => i !== idx);
+    });
   };
 
   // ── OTP ──────────────────────────────────────────────────────────
@@ -319,6 +355,9 @@ export default function DetectPage() {
   const delay = (ms) => new Promise(res => setTimeout(res, ms));
 
   const handleReset = () => {
+    // Prevent memory leaks on mobile devices by revoking image URLs
+    previews.forEach(p => URL.revokeObjectURL(p)); 
+
     setFiles([]); setPreviews([]);
     setAnalysisData(null); setSubmitResult(null);
     setStepsDone([]); setAnalyzeError(""); setSubmitError("");
@@ -424,10 +463,11 @@ export default function DetectPage() {
                   </div>
                   <div className="image-thumbs">
                     {previews.map((p, i) => (
-                      <div className="img-thumb" key={i}>
+                      <div className={`img-thumb ${analyzing ? "is-analyzing" : ""}`} key={i}>
                         <img src={p} alt={`Image ${i+1}`} />
-                        <button className="img-delete-btn" onClick={() => removeFile(i)}>✕</button>
+                        {!analyzing && <button className="img-delete-btn" onClick={() => removeFile(i)}>✕</button>}
                         <div className="img-thumb-label">{i+1}</div>
+                        {analyzing && <div className="scanner-line"></div>}
                       </div>
                     ))}
                   </div>
@@ -1005,6 +1045,71 @@ export default function DetectPage() {
           .btn-otp-send { width: 100%; }
           .otp-input-row { flex-direction: column; }
           .btn-otp-verify { width: 100%; }
+        }
+
+        /* --- PREMIUM UI UPGRADES --- */
+
+        /* 1. Image Thumbnail Polish */
+        .img-thumb {
+          position: relative;
+          width: 100px;
+          height: 100px;
+          border-radius: 8px;
+          overflow: hidden;
+          box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+          border: 2px solid transparent;
+          transition: transform 0.2s, border-color 0.2s;
+        }
+        .img-thumb:hover {
+          transform: translateY(-2px);
+          border-color: var(--gov-blue, #003366);
+        }
+        .img-thumb img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover; /* Prevents squishing! */
+          display: block;
+        }
+        
+        /* 2. AI Scanning Animation */
+        .img-thumb.is-analyzing img {
+          filter: brightness(0.6) sepia(0.2) hue-rotate(180deg) saturate(150%);
+          transition: filter 0.5s;
+        }
+        .scanner-line {
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 100%;
+          height: 4px;
+          background: #00ffcc;
+          box-shadow: 0 0 10px #00ffcc, 0 0 20px #00ffcc;
+          animation: scan 1.5s ease-in-out infinite alternate;
+          z-index: 10;
+        }
+        @keyframes scan {
+          0% { top: 0; opacity: 0; }
+          10% { opacity: 1; }
+          90% { opacity: 1; }
+          100% { top: calc(100% - 4px); opacity: 0; }
+        }
+
+        /* 3. Sticky Bottom Action Bar for Mobile */
+        @media (max-width: 768px) {
+          .analyze-panel, .submit-row {
+            position: sticky;
+            bottom: 0;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 1rem;
+            margin: 0 -1rem; /* Pulls it flush to the screen edges */
+            border-top: 1px solid var(--border, #DDE1E7);
+            box-shadow: 0 -4px 15px rgba(0,0,0,0.08);
+            z-index: 100;
+          }
+          .detect-results-panel {
+            padding-bottom: 80px; /* Gives room so the sticky bar doesn't cover content */
+          }
         }
       `}</style>
     </main>

@@ -62,7 +62,7 @@ async def lifespan(app: FastAPI):
 
 # ─── App ──────────────────────────────────────────────────────────────
 limiter = Limiter(key_func=get_remote_address)
-app     = FastAPI(title="IRDDP API", version="3.4.0", lifespan=lifespan)
+app     = FastAPI(title="IRDDP API", version="3.4.1", lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(
@@ -206,6 +206,7 @@ def send_email_task(citizen_name, citizen_email, report_id,
                     image_count, location):
     if not citizen_email or "@" not in citizen_email:
         return
+    
     action_map = {
         "LOW": "Regular monitoring has been scheduled.",
         "MEDIUM": "A repair has been scheduled.",
@@ -213,24 +214,24 @@ def send_email_task(citizen_name, citizen_email, report_id,
         "CRITICAL": "Emergency response team has been notified.",
         "CLEAR": "No action needed — road is in good condition.",
     }
+    
     msg = EmailMessage()
     msg["Subject"] = f"Road Damage Report Confirmed — {report_id}"
     msg["From"]    = EMAIL_USER
     msg["To"]      = citizen_email
-    msg.set_content(f"""Hello {citizen_name or 'Citizen'},
+    
+    # ── 1. Plain Text Fallback (For older email clients) ──
+    text_content = f"""Hello {citizen_name or 'Citizen'},
 
 Your road damage report has been officially submitted and recorded.
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 REPORT DETAILS
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Report ID       : {report_id}
 Location        : {location or 'Not specified'}
 Images Analyzed : {image_count}
 Total Potholes  : {total_potholes}
 Worst Severity  : {worst_severity}
 Priority Level  : {overall_priority}
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 Next Step: {action_map.get(overall_priority, "Under review.")}
 
@@ -238,10 +239,40 @@ Track your report using ID: {report_id}
 
 Regards,
 IRDDP System — VI Semester CSE Capstone
-""")
+"""
+    msg.set_content(text_content)
+
+    # ── 2. HTML Version (Sleek GOI-style formatting) ──
+    html_content = f"""
+    <html>
+      <body style="font-family: Arial, sans-serif; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #ddd; border-radius: 8px; overflow: hidden;">
+        <div style="background-color: #003366; color: white; padding: 20px; text-align: center;">
+          <h2 style="margin: 0;">Road Damage Report Confirmed</h2>
+          <div style="height: 4px; background: linear-gradient(to right, #FF6600, #FFFFFF, #138808); margin-top: 10px;"></div>
+        </div>
+        <div style="padding: 20px; background-color: #f9f9f9;">
+          <p>Hello <strong>{citizen_name or 'Citizen'}</strong>,</p>
+          <p>Your road damage report has been officially submitted and recorded.</p>
+          
+          <div style="background: white; border-left: 4px solid #003366; padding: 15px; margin: 20px 0; box-shadow: 0 2px 5px rgba(0,0,0,0.05);">
+            <h3 style="margin-top: 0; color: #003366;">Report ID: {report_id}</h3>
+            <p style="margin: 5px 0;"><strong>Location:</strong> {location or 'Not specified'}</p>
+            <p style="margin: 5px 0;"><strong>Images Analyzed:</strong> {image_count}</p>
+            <p style="margin: 5px 0;"><strong>Total Potholes:</strong> {total_potholes}</p>
+            <p style="margin: 5px 0;"><strong>Priority Level:</strong> <span style="color: #c0392b; font-weight: bold;">{overall_priority}</span></p>
+          </div>
+          
+          <p><strong>Next Step:</strong> {action_map.get(overall_priority, "Under review.")}</p>
+          <p style="font-size: 0.9em; color: #666; margin-top: 30px;">Track your report status live on the IRDDP portal using your Report ID.</p>
+        </div>
+      </body>
+    </html>
+    """
+    msg.add_alternative(html_content, subtype='html')
+
     try:
         _smtp_send(msg)
-        print(f"[Email] ✅ Sent to {citizen_email}")
+        print(f"[Email] ✅ Sent HTML email to {citizen_email}")
     except Exception as e:
         print(f"[Email] ❌ {e}")
 
@@ -332,7 +363,7 @@ def filter_false_detections(boxes, image_height: int, image_width: int) -> list:
     top_cutoff = image_height * 0.30
     max_area   = image_width * image_height * 0.60
     for box in boxes:
-        if float(box.conf[0]) < 0.45:
+        if float(box.conf[0]) < 0.30: # Lowered threshold for true ensemble
             continue
         x1, y1, x2, y2 = box.xyxy[0].tolist()
         if y2 < top_cutoff:
@@ -469,8 +500,9 @@ async def analyze_images(request: Request, files: List[UploadFile] = File(...)):
             # ── Step 1: Enhance for better water pothole detection ──
             enhanced = enhance_image(image)
 
-            # ── Step 2: Primary model (cazzz307) ──
-            res1      = request.app.state.model(enhanced, conf=0.45)
+            # ── Step 2: Primary model (cazzz307 - water potholes) ──
+            # Lowered confidence and added augment=True for True Ensemble
+            res1      = request.app.state.model(enhanced, conf=0.30, augment=True)
             boxes1    = res1[0].boxes
             filtered1 = filter_false_detections(boxes1, height, width) if boxes1 is not None else []
 
@@ -480,24 +512,21 @@ async def analyze_images(request: Request, files: List[UploadFile] = File(...)):
                 "source":     "primary",
             } for b in filtered1]
 
-            # ── Step 3: Secondary model — ONLY if primary found nothing ──
-            # Fallback strategy: avoids double inference on most images
-            if len(raw_detections) == 0 and request.app.state.model2 is not None:
-                print(f"[Ensemble] Image {idx+1}: primary empty → trying secondary")
-                res2      = request.app.state.model2(enhanced, conf=0.45)
+            # ── Step 3: Secondary model (Our trained model - dry potholes) ──
+            # Run every time to merge strengths
+            if request.app.state.model2 is not None:
+                res2      = request.app.state.model2(enhanced, conf=0.30, augment=True)
                 boxes2    = res2[0].boxes
                 filtered2 = filter_false_detections(boxes2, height, width) if boxes2 is not None else []
-                raw_detections = [{
+                
+                raw_detections.extend([{
                     "confidence": float(b.conf[0]),
                     "bbox":       b.xyxy[0].tolist(),
                     "source":     "secondary",
-                } for b in filtered2]
-                print(f"[Ensemble] Secondary found {len(raw_detections)} box(es)")
-            else:
-                if raw_detections:
-                    print(f"[Ensemble] Image {idx+1}: primary found {len(raw_detections)} — skipping secondary")
+                } for b in filtered2])
+                print(f"[Ensemble] Image {idx+1}: Primary found {len(filtered1)}, Secondary found {len(filtered2)}")
 
-            # ── Step 4: NMS merge (removes duplicates if both ran) ──
+            # ── Step 4: NMS merge (Removes duplicates) ──
             merged = nms_merge(raw_detections)
 
             # ── Step 5: Non-road rejection ──
@@ -653,10 +682,10 @@ async def submit_report(request: Request, payload: SubmitRequest, background_tas
             "SELECT verified FROM otp_verifications WHERE email=? ORDER BY updated_at DESC LIMIT 1",
             (payload.citizen_email,)
         )
-        # OTP check — uncomment to re-enable for production:
-        # row = cursor.fetchone()
-        # if not row or not row["verified"]:
-        #     raise HTTPException(status_code=403, detail="Email not verified via OTP.")
+        # OTP check 
+        row = cursor.fetchone()
+        if not row or not row["verified"]:
+            raise HTTPException(status_code=403, detail="Email not verified via OTP.")
 
     score = await verify_recaptcha(payload.captcha_token)
     if score < 0.5:
@@ -989,10 +1018,10 @@ def health_check():
     except: pass
     return {
         "status":           "ok",
-        "version":          "3.4.0",
+        "version":          "3.4.1",
         "primary_model":    model_path,
         "secondary_model":  "best_original.pt" if app.state.model2 else "not loaded",
-        "ensemble_mode":    "fallback (secondary only if primary finds nothing)",
+        "ensemble_mode":    "true_ensemble (both models + TTA augment)",
         "enhancement":      "CLAHE clipLimit=2.5 + unsharp mask",
         "email_configured": bool(EMAIL_PASS),
         "db_status":        "ok" if db_ok else "error",

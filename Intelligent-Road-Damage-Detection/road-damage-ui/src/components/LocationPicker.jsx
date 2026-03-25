@@ -27,6 +27,25 @@ export default function LocationPicker({ onLocationSelect }) {
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsError,   setGpsError]   = useState("");
 
+  const verifyOnRoad = async (lat, lng) => {
+    try {
+      // Queries OpenStreetMap to see if there is a 'highway' (road) within 30 meters of the pin
+      const query = `[out:json];way["highway"](around:30,${lat},${lng});out ids;`;
+      const res = await fetch(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`);
+      const data = await res.json();
+      
+      // If elements array is empty, there are no mapped roads within 30 meters
+      if (data.elements && data.elements.length === 0) {
+        setGpsError("⚠ Warning: This pin is not near any known roads. Please drag the pin onto a valid road.");
+        return false;
+      }
+      return true;
+    } catch (e) {
+      console.error("Road verification failed:", e);
+      return true; // Failsafe: if the API is down, let them proceed anyway
+    }
+  };
+
   const reverseGeocode = useCallback(async (lat, lng) => {
     try {
       const res  = await fetch(
@@ -45,9 +64,15 @@ export default function LocationPicker({ onLocationSelect }) {
     }
   }, [onLocationSelect]);
 
-  const updateLocation = useCallback((lat, lng) => {
+  const updateLocation = useCallback(async (lat, lng) => {
     setMarker([lat, lng]);
+    setGpsError(""); // Clear any previous errors
+    
+    // 1. Get the address text
     reverseGeocode(lat, lng);
+    
+    // 2. Verify it is actually on a road
+    await verifyOnRoad(lat, lng);
   }, [reverseGeocode]);
 
   const handleGPS = () => {
@@ -97,7 +122,10 @@ export default function LocationPicker({ onLocationSelect }) {
         <MapContainer
           center={marker || DEFAULT_CENTER}
           zoom={15}
-          style={{ height: "100%", width: "100%" }}
+          style={{ height: "100%", width: "100%", zIndex: 0 }} // Added zIndex: 0 so it doesn't overlap dropdowns
+          dragging={!L.Browser.mobile} // Disable one-finger drag on mobile
+          tap={!L.Browser.mobile}      // Fixes touch issues on mobile
+          scrollWheelZoom={false}      // Stops map zooming when scrolling on desktop
         >
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'

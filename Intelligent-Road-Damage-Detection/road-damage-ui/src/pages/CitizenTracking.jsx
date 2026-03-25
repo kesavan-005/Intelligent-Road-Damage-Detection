@@ -71,19 +71,43 @@ export default function CitizenTracking() {
   };
 
   const setupWebSocket = (rid) => {
-    const ws = new WebSocket(`${WS_BASE_URL}/ws/track/${rid}`);
-    ws.onopen    = () => setIsConnected(true);
-    ws.onclose   = () => setIsConnected(false);
-    ws.onmessage = (event) => {
-      const data = JSON.parse(event.data);
-      setReport(prev => ({
-        ...prev,
-        status:     data.status,
-        admin_note: data.admin_note,
-        updated_at: data.updated_at,
-      }));
+    let reconnectAttempts = 0;
+    const maxAttempts = 5;
+
+    const connect = () => {
+      const ws = new WebSocket(`${WS_BASE_URL}/ws/track/${rid}`);
+      
+      ws.onopen = () => {
+        setIsConnected(true);
+        reconnectAttempts = 0; // Reset attempts on successful connection
+      };
+      
+      ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        setReport(prev => ({
+          ...prev,
+          status:     data.status,
+          admin_note: data.admin_note,
+          updated_at: data.updated_at,
+        }));
+      };
+
+      ws.onclose = () => {
+        setIsConnected(false);
+        // Auto-reconnect logic
+        if (reconnectAttempts < maxAttempts) {
+          reconnectAttempts++;
+          setTimeout(() => {
+            console.log(`WebSocket reconnecting... Attempt ${reconnectAttempts}`);
+            connect();
+          }, Math.min(1000 * Math.pow(2, reconnectAttempts), 10000)); // Exponential backoff
+        }
+      };
+
+      socketRef.current = ws;
     };
-    socketRef.current = ws;
+
+    connect();
   };
 
   const getStepState = (stepIndex, currentStatus) => {
