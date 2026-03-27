@@ -245,7 +245,7 @@ export default function DetectPage() {
     if (!form.latitude)            errors.location     = "Please select your location on the map.";
     if (!form.citizen_email)       errors.citizen_email = "Email is required for OTP verification.";
     else if (!isValidEmail(form.citizen_email)) errors.citizen_email = "Please enter a valid email address.";
-    // if (!otpVerified)              errors.otp          = "Please verify your email via OTP before submitting.";
+    if (!otpVerified)              errors.otp          = "Please verify your email via OTP before submitting.";
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
